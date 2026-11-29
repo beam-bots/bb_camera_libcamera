@@ -115,10 +115,12 @@ defmodule BB.Camera.Libcamera do
   import BB.Unit.Option
 
   alias BB.Camera.FFmpeg.{Capture, FrameRate}
-  alias BB.Camera.{Format, Frame, Hub, StreamInfo}
+  alias BB.Camera.{Format, Hub, StreamInfo}
   alias BB.Camera.Libcamera.{Command, Devices}
   alias BB.Error.Hardware.Camera.CaptureFailed
   alias BB.Error.Invalid.Camera.UnsupportedFormat
+  alias BB.Message
+  alias BB.Message.Camera.Frame
 
   require Logger
 
@@ -474,6 +476,7 @@ defmodule BB.Camera.Libcamera do
 
   defp start_capture(state, index) do
     hub = state.hub
+    camera = camera_name(state)
     stream_info = state.stream_info
 
     {:ok, frame_bytes} =
@@ -486,7 +489,7 @@ defmodule BB.Camera.Libcamera do
         frame_bytes: frame_bytes,
         notify: self(),
         sequence_start: state.sequence,
-        sink: fn frame -> deliver(hub, stream_info, frame) end
+        sink: fn frame -> deliver(hub, camera, stream_info, frame) end
       ] ++ Keyword.take(state.opts, capture_option_keys())
 
     Capture.start_link(opts)
@@ -508,15 +511,19 @@ defmodule BB.Camera.Libcamera do
     state
   end
 
-  defp deliver(hub, stream_info, frame) do
+  defp deliver(hub, camera, stream_info, frame) do
     Hub.deliver(
       hub,
-      Frame.new!(
-        format: stream_info.format,
-        width: stream_info.width,
-        height: stream_info.height,
-        data: frame.data,
-        sequence: frame.sequence,
+      Message.new!(
+        Frame,
+        camera,
+        [
+          format: stream_info.format,
+          width: stream_info.width,
+          height: stream_info.height,
+          data: frame.data,
+          sequence: frame.sequence
+        ],
         monotonic_time: frame.monotonic_time,
         wall_time: frame.wall_time
       )

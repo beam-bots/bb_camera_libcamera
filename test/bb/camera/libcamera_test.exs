@@ -12,6 +12,7 @@ defmodule BB.Camera.LibcameraTest do
   alias BB.Camera.Libcamera.Test.StubBot
   alias BB.Camera.Media
   alias BB.Error.Invalid.Camera.{UnknownStreamInfo, UnsupportedFormat}
+  alias BB.Message
   alias BB.Message.Camera.{BeginCapture, EndCapture}
 
   @topic [:sensor, :head, :eye]
@@ -125,8 +126,11 @@ defmodule BB.Camera.LibcameraTest do
       :ok = StubBackend.feed(right_stub, right_image)
       :ok = StubBackend.feed(eye_stub, eye_image)
 
-      assert {:ok, %{data: ^eye_image}} = Media.next(eye, 5_000)
-      assert {:ok, %{data: ^right_image}} = Media.next(right, 5_000)
+      assert {:ok, %Message{frame_id: :eye, payload: %{data: ^eye_image}}} =
+               Media.next(eye, 5_000)
+
+      assert {:ok, %Message{frame_id: :right, payload: %{data: ^right_image}}} =
+               Media.next(right, 5_000)
 
       # Stopping one leaves the other running.
       :ok = Media.close(eye)
@@ -135,7 +139,7 @@ defmodule BB.Camera.LibcameraTest do
 
       next_image = frame(1280, 720, 3)
       :ok = StubBackend.feed(right_stub, next_image)
-      assert {:ok, %{data: ^next_image}} = Media.next(right, 5_000)
+      assert {:ok, %Message{payload: %{data: ^next_image}}} = Media.next(right, 5_000)
 
       Media.close(right)
     end
@@ -154,8 +158,8 @@ defmodule BB.Camera.LibcameraTest do
       image = frame(640, 480)
       :ok = StubBackend.feed(stub, image)
 
-      assert {:ok, frame_one} = Media.next(first, 5_000)
-      assert {:ok, frame_two} = Media.next(second, 5_000)
+      assert {:ok, %Message{payload: frame_one}} = Media.next(first, 5_000)
+      assert {:ok, %Message{payload: frame_two}} = Media.next(second, 5_000)
       assert frame_one.data == image
       assert frame_two.data == image
 
@@ -259,7 +263,7 @@ defmodule BB.Camera.LibcameraTest do
       <<head::binary-size(1000), tail::binary>> = first
       :ok = StubBackend.feed_all(stub, [head, tail <> binary_part(frame(640, 480, 2), 0, 10)])
 
-      assert {:ok, delivered} = Media.next(session, 5_000)
+      assert {:ok, %Message{payload: delivered}} = Media.next(session, 5_000)
       assert delivered.data == first
       assert {delivered.format, delivered.width, delivered.height} == {{:raw, :I420}, 640, 480}
 
@@ -311,7 +315,7 @@ defmodule BB.Camera.LibcameraTest do
       assert {:error, _end_of_capture} = Media.next(session, 5_000)
       {:ok, session} = Media.open(StubBot, :eye, format: {:raw, :I420})
 
-      assert {:ok, delivered} = Media.next(session, 5_000)
+      assert {:ok, %Message{payload: delivered}} = Media.next(session, 5_000)
       assert delivered.data == frame(1280, 480, 4)
       assert {delivered.width, delivered.height} == {1280, 480}
 
