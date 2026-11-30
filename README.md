@@ -260,8 +260,9 @@ pipe per camera, where MJPEG was well under 1 MiB/s.
   measured by `BB.Camera.Hub` and published in `BB.Message.Camera.CaptureState`.
 - **No camera controls** beyond what is here: exposure, gain, white balance and
   the rest are left to libcamera's automatic algorithms.
-- **A failed capture is not retried.** Reopening is the consumer's decision,
-  taken by subscribing again.
+- **The driver doesn't retry a failed capture; the hub does.** The failure is
+  reported, and `bb_camera`'s hub asks for capture again after a backoff while
+  anyone is still subscribed.
 - **Changing an option that reaches `rpicam-vid` restarts it**, with
   `EndCapture` and `BeginCapture` around the change.
 - **`rpicam-vid`'s diagnostics go to the VM's console**, not into the error.

@@ -91,8 +91,9 @@ when the sensor starts, or, through a parameter, by stopping the sensor.
 - **Unknown camera id** — capture fails with
   `{:unknown_camera, id, known_ids}` before anything is started. The known ids
   are the ones to choose from.
-- **Capture is not retried.** Reopening is the consumer's decision, taken by
-  subscribing again.
+- **The driver doesn't retry a failed capture; the hub does.** The failure is
+  reported, and `bb_camera`'s hub asks for capture again after a backoff while
+  anyone is still subscribed.
 
 ## Anti-patterns
 
