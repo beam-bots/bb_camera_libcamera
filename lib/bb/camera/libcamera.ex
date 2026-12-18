@@ -281,8 +281,6 @@ defmodule BB.Camera.Libcamera do
          stopping: nil,
          stream_info: stream_info
        }}
-    else
-      {:error, reason} -> {:stop, reason}
     end
   end
 

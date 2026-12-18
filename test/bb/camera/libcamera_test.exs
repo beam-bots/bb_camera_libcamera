@@ -31,9 +31,7 @@ defmodule BB.Camera.LibcameraTest do
     :binary.copy(<<label>>, div(width * height * 3, 2))
   end
 
-  # Sets `:eye`'s width to a value it refuses, and waits for the refusal and
-  # for the parameter to be put back.
-  defp refuse_width(width) do
+  defp set_refused_width(width) do
     BB.subscribe(StubBot, [:param_rejected, :camera, :width])
     BB.subscribe(StubBot, [:param, :camera, :width])
 
@@ -354,8 +352,7 @@ defmodule BB.Camera.LibcameraTest do
       # fails the driver's `:pos_integer`.
       sensor = BB.Process.whereis(StubBot, :eye)
 
-      rejected =
-        refuse_width(-1)
+      rejected = set_refused_width(-1)
 
       assert rejected.value == -1
       assert %Spark.Options.ValidationError{key: :width} = rejected.error.reason
@@ -371,7 +368,7 @@ defmodule BB.Camera.LibcameraTest do
 
       sensor = BB.Process.whereis(StubBot, :eye)
 
-      rejected = refuse_width(800)
+      rejected = set_refused_width(800)
 
       assert rejected.value == 800
       assert %UnsupportedFormat{reason: :invalid_dimensions} = rejected.error.reason
@@ -385,6 +382,33 @@ defmodule BB.Camera.LibcameraTest do
       assert {:ok, %Message{payload: %{data: ^image}}} = Media.next(session, 5_000)
 
       Media.close(session)
+    end
+
+    test "a width rpicam-vid would pad, stored before the camera starts, gives way to the default" do
+      test_pid = self()
+      handler_id = {__MODULE__, make_ref()}
+
+      :telemetry.attach(
+        handler_id,
+        [:bb, :parameter, :rejected],
+        fn _event, _measurements, metadata, _config -> send(test_pid, {:rejected, metadata}) end,
+        nil
+      )
+
+      on_exit(fn -> :telemetry.detach(handler_id) end)
+
+      stop_supervised!(StubBot)
+      start_supervised!({StubBot, params: [camera: [width: 800]]})
+
+      assert_receive {:rejected,
+                      %{
+                        path: [:camera, :width],
+                        component: [:head, :eye],
+                        reason: %UnsupportedFormat{reason: :invalid_dimensions}
+                      }}
+
+      assert BB.Parameter.get(StubBot, [:camera, :width]) == {:ok, 640}
+      assert_kept_width(BB.Process.whereis(StubBot, :eye), 640)
     end
   end
 
