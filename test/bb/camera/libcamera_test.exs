@@ -31,6 +31,33 @@ defmodule BB.Camera.LibcameraTest do
     :binary.copy(<<label>>, div(width * height * 3, 2))
   end
 
+  # Sets `:eye`'s width to a value it refuses, and waits for the refusal and
+  # for the parameter to be put back.
+  defp refuse_width(width) do
+    BB.subscribe(StubBot, [:param_rejected, :camera, :width])
+    BB.subscribe(StubBot, [:param, :camera, :width])
+
+    :ok = BB.Parameter.set(StubBot, [:camera, :width], width)
+
+    assert_receive {:bb, [:param_rejected, :camera, :width],
+                    %Message{payload: %BB.Parameter.Rejected{} = rejected}}
+
+    assert_receive {:bb, [:param, :camera, :width],
+                    %Message{payload: %BB.Parameter.Changed{source: :rejected, new_value: 640}}}
+
+    assert BB.Parameter.get(StubBot, [:camera, :width]) == {:ok, 640}
+
+    rejected
+  end
+
+  # `:sys.get_state/1` is a round trip through the sensor, so it has finished
+  # handling the refused change by the time this looks at what it kept.
+  defp assert_kept_width(sensor, width) do
+    assert BB.Process.whereis(StubBot, :eye) == sensor
+    assert %{user_state: %{stream_info: stream_info, command: command}} = :sys.get_state(sensor)
+    assert {stream_info.width, command.width} == {width, width}
+  end
+
   describe "discovery" do
     test "finds every camera on a running robot" do
       cameras = BB.Camera.discover(StubBot)
@@ -322,27 +349,42 @@ defmodule BB.Camera.LibcameraTest do
       Media.close(session)
     end
 
-    test "a value only the driver refuses takes the camera down with it" do
+    test "a value only the driver's schema refuses is put back, and the camera keeps its width" do
       # `-1` satisfies the parameter's `type: :integer` and is stored, then
-      # fails the driver's `:pos_integer`. `handle_options/2` has no way to
-      # refuse and stay running, so the sensor stops. This asserts the trap
-      # rather than endorsing it; see `BB.Camera.Libcamera.handle_options/2`.
+      # fails the driver's `:pos_integer`.
       sensor = BB.Process.whereis(StubBot, :eye)
-      monitor = Process.monitor(sensor)
 
-      :ok = BB.Parameter.set(StubBot, [:camera, :width], -1)
+      rejected =
+        refuse_width(-1)
 
-      assert_receive {:DOWN, ^monitor, :process, ^sensor, _reason}
+      assert rejected.value == -1
+      assert %Spark.Options.ValidationError{key: :width} = rejected.error.reason
+
+      assert_kept_width(sensor, 640)
     end
 
-    test "so does a width rpicam-vid would pad" do
+    test "a width rpicam-vid would pad is put back, and capture carries on at the old one" do
+      {:ok, session} = Media.open(StubBot, :eye, format: {:raw, :I420})
+      assert_receive {:stub_opened, stub, _command}
+      :ok = StubBackend.feed(stub, frame(640, 480, 1))
+      assert {:ok, _frame} = Media.next(session, 5_000)
+
       sensor = BB.Process.whereis(StubBot, :eye)
-      monitor = Process.monitor(sensor)
 
-      :ok = BB.Parameter.set(StubBot, [:camera, :width], 800)
+      rejected = refuse_width(800)
 
-      assert_receive {:DOWN, ^monitor, :process, ^sensor,
-                      %UnsupportedFormat{reason: :invalid_dimensions}}
+      assert rejected.value == 800
+      assert %UnsupportedFormat{reason: :invalid_dimensions} = rejected.error.reason
+
+      assert_kept_width(sensor, 640)
+      refute_received {:stub_stop_requested, ^stub}
+      refute_received {:stub_opened, _other, _command}
+
+      image = frame(640, 480, 2)
+      :ok = StubBackend.feed(stub, image)
+      assert {:ok, %Message{payload: %{data: ^image}}} = Media.next(session, 5_000)
+
+      Media.close(session)
     end
   end
 

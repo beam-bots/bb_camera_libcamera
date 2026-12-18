@@ -108,8 +108,10 @@ when the sensor starts, or, through a parameter, by stopping the sensor.
 - **Pairing two cameras' frames by timestamp.** Stamps are arrival times in
   the BEAM, not exposure times.
 - **Declaring a parameter looser than the option it feeds.** `-1` or `800`
-  stored for `:width` stops the camera, and `handle_options/2` cannot refuse
-  it.
+  set on `:width` while the robot runs is refused: `BB.Parameter.set/3`
+  returns `:ok`, then the camera keeps its old width and the parameter is put
+  back, with a `BB.Parameter.Rejected` on `[:param_rejected | path]`. Stored
+  before the camera starts, `800` stops it.
 - **Starting a `BB.Camera.FFmpeg.Capture` for a camera this driver declares.**
   The driver owns its capture.
 

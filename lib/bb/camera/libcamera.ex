@@ -334,12 +334,12 @@ defmodule BB.Camera.Libcamera do
   option that doesn't reach the command line - a capture bound, say - takes
   effect without disturbing the stream.
 
-  **New options this driver cannot use stop the camera.** `handle_options/2`
-  has no way to refuse a change and stay running, so a value that satisfies
-  the parameter's declared type but not this driver - a width of `-1` against
-  a `:pos_integer` - takes the sensor down, and down again on each restart,
-  because the parameter was stored before anyone was asked about it. Declare
-  parameters with bounds that match the options they feed.
+  **New options this driver cannot use are refused.** A value that satisfies
+  the parameter's declared type but not this driver - a width `rpicam-vid`
+  would pad - is refused with the same error `stream_info/1` gives for it. The
+  camera keeps capturing on the options it had, and `bb` puts the parameter
+  back and publishes `BB.Parameter.Rejected`; see "Refusing a value" in
+  `BB.Parameter`.
   """
   @impl BB.Sensor
   def handle_options(opts, state) do
@@ -352,10 +352,6 @@ defmodule BB.Camera.Libcamera do
       else
         {:ok, restart_for(%{state | command: command})}
       end
-    end
-    |> case do
-      {:ok, state} -> {:ok, state}
-      {:error, reason} -> {:stop, reason}
     end
   end
 
