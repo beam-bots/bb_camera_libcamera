@@ -79,7 +79,7 @@ ISP's row padding into each frame (luma rows padded to 64 bytes on a Pi 4,
 128 on a Pi 5) and doesn't report it, so only those widths give tightly
 packed `:I420`. Any other size is refused with
 `BB.Error.Invalid.Camera.UnsupportedFormat`, reason `:invalid_dimensions` -
-when the sensor starts, or, through a parameter, by stopping the sensor.
+when the sensor starts, or when a parameter changes it.
 640, 1280 and 1920 work; 800 does not.
 
 ## Failure modes
@@ -108,8 +108,11 @@ when the sensor starts, or, through a parameter, by stopping the sensor.
 - **Pairing two cameras' frames by timestamp.** Stamps are arrival times in
   the BEAM, not exposure times.
 - **Declaring a parameter looser than the option it feeds.** `-1` or `800`
-  stored for `:width` stops the camera, and `handle_options/2` cannot refuse
-  it.
+  set on `:width` while the robot runs is refused: `BB.Parameter.set/3`
+  returns `:ok`, then the camera keeps its old width and the parameter is put
+  back, with a `BB.Parameter.Rejected` on `[:param_rejected | path]`. Stored
+  before the camera starts, either is refused the same way, and the camera
+  starts on the parameter's declared default instead.
 - **Starting a `BB.Camera.FFmpeg.Capture` for a camera this driver declares.**
   The driver owns its capture.
 
